@@ -18,6 +18,7 @@ import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 import java.io.File;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -83,6 +84,8 @@ public final class XmlBackupService {
                 item.setAttribute("id", Integer.toString(tour.getId()));
                 text(document, item, "status", tour.getStatus());
                 text(document, item, "revenue", Integer.toString(tour.getRevenue()));
+                text(document, item, "tourBegin", tour.getTourBegin().toString());
+                text(document, item, "tourEnd", tour.getTourEnd().toString());
                 Element cityRefs = append(document, item, "cityRefs");
                 for (City city : tour.getCities()) {
                     Element ref = append(document, cityRefs, "cityRef");
@@ -196,10 +199,13 @@ public final class XmlBackupService {
     }
 
     private static void upsertTour(EntityManager manager, int bandId, TourData tour) {
-        manager.createNativeQuery("INSERT INTO tour (tour_id, tour_status, tour_revenue, musicband_id) " +
-                        "VALUES (:id, :status, :revenue, :bandId) ON DUPLICATE KEY UPDATE " +
-                        "tour_status = VALUES(tour_status), tour_revenue = VALUES(tour_revenue), musicband_id = VALUES(musicband_id)")
+        manager.createNativeQuery("INSERT INTO tour (tour_id, tour_status, tour_revenue, tour_begin, tour_end, musicband_id) " +
+                        "VALUES (:id, :status, :revenue, :tourBegin, :tourEnd, :bandId) ON DUPLICATE KEY UPDATE " +
+                        "tour_status = VALUES(tour_status), tour_revenue = VALUES(tour_revenue), " +
+                        "tour_begin = VALUES(tour_begin), tour_end = VALUES(tour_end), musicband_id = VALUES(musicband_id)")
                 .setParameter("id", tour.id()).setParameter("status", tour.status()).setParameter("revenue", tour.revenue())
+                .setParameter("tourBegin", java.sql.Date.valueOf(tour.tourBegin()))
+                .setParameter("tourEnd", java.sql.Date.valueOf(tour.tourEnd()))
                 .setParameter("bandId", bandId).executeUpdate();
     }
 
@@ -256,7 +262,7 @@ public final class XmlBackupService {
         Element toursElement = oneChild(element, "tours", true);
         List<TourData> tours = new ArrayList<>();
         for (Element tour : elementChildren(toursElement, "tour")) {
-            requireOnlyElementChildren(tour, Set.of("status", "revenue", "cityRefs"));
+            requireOnlyElementChildren(tour, Set.of("status", "revenue", "tourBegin", "tourEnd", "cityRefs"));
             Element refs = oneChild(tour, "cityRefs", true);
             List<Integer> cityIds = new ArrayList<>();
             for (Element ref : elementChildren(refs, "cityRef")) {
@@ -264,7 +270,9 @@ public final class XmlBackupService {
                 cityIds.add(idAttribute(ref));
             }
             tours.add(new TourData(idAttribute(tour), requiredText(tour, "status"),
-                    nonNegativeInt(requiredText(tour, "revenue"), "revenue"), cityIds));
+                    nonNegativeInt(requiredText(tour, "revenue"), "revenue"),
+                    LocalDate.parse(requiredText(tour, "tourBegin")),
+                    LocalDate.parse(requiredText(tour, "tourEnd")), cityIds));
         }
         return new BandData(id, name, year, topPosition, musicians, tracks, tours);
     }
@@ -476,6 +484,6 @@ public final class XmlBackupService {
     private record BandData(int id, String name, int year, int topPosition, List<MusicianData> musicians, List<TrackData> tracks, List<TourData> tours) { }
     private record MusicianData(int id, String name, String surname, int age, String role) { }
     private record TrackData(int id, String name, String duration, String genre) { }
-    private record TourData(int id, String status, int revenue, List<Integer> cityIds) { }
+    private record TourData(int id, String status, int revenue, LocalDate tourBegin, LocalDate tourEnd, List<Integer> cityIds) { }
     private record CityData(int id, String name) { }
 }

@@ -4,6 +4,7 @@ import musicmanager.app.models.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -14,7 +15,10 @@ class XmlBackupServiceTest extends ServiceTestSupport {
         MusicBand b = band("Backup Band");
         Musician m = new Musician(); m.setName("Nina"); m.setSurname("Singer"); m.setAge(28); m.setRole("Voice"); m.setMusicBand(b);
         Track t = new Track(); t.setName("Song"); t.setDuration("2:30"); t.setGenre("Pop"); t.setMusicBand(b);
-        Tour tour = new Tour(List.of(c), "Done", 500); tour.setMusicBand(b);
+        Tour tour = new Tour(List.of(c), "Done", 500);
+        tour.setTourBegin(LocalDate.of(2025, 6, 1));
+        tour.setTourEnd(LocalDate.of(2025, 6, 3));
+        tour.setMusicBand(b);
         b.setMusicians(List.of(m)); b.setTracks(List.of(t)); b.setTours(List.of(tour)); em.persist(b); em.flush();
     }
     @Test void exportsAndRestoresRelationsAndCounts() throws Exception {
@@ -28,6 +32,8 @@ class XmlBackupServiceTest extends ServiceTestSupport {
         MusicBand restored = em.createQuery("select b from MusicBand b", MusicBand.class).getSingleResult();
         assertEquals("Backup Band", restored.getName()); assertEquals("Nina", restored.getMusicians().get(0).getName());
         assertEquals("Song", restored.getTracks().get(0).getName());
+        assertEquals(LocalDate.of(2025, 6, 1), restored.getTours().get(0).getTourBegin());
+        assertEquals(LocalDate.of(2025, 6, 3), restored.getTours().get(0).getTourEnd());
         assertEquals(List.of("Moscow"), restored.getTours().get(0).getCities().stream().map(City::getName).toList());
     }
     @Test void emptyAndMalformedOrMissingXml() throws Exception {
