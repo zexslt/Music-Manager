@@ -10,6 +10,7 @@ import musicmanager.app.models.Tour;
 
 import java.io.IOException;
 import java.text.NumberFormat;
+import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
@@ -20,6 +21,9 @@ public class TourInfo {
     @FXML private Label citiesLabel;
     @FXML private Label revenueLabel;
     @FXML private Label citiesDetailLabel;
+    @FXML private Label datesLabel;
+
+    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     public void setTour(Tour tour) {
         tourNameLabel.setText(tour.getStatus());
@@ -30,6 +34,11 @@ public class TourInfo {
         citiesLabel.setText(tour.getCities().size() + (tour.getCities().size() == 1 ? " город" : " городов"));
         citiesDetailLabel.setText(cityNames);
         revenueLabel.setText(NumberFormat.getIntegerInstance(Locale.forLanguageTag("ru-RU")).format(tour.getRevenue()) + " ₽");
+        datesLabel.setText("С " + formatDate(tour.getTourBegin()) + " по " + formatDate(tour.getTourEnd()));
+    }
+
+    private String formatDate(java.time.LocalDate date) {
+        return date == null ? "не указана" : DATE_FORMAT.format(date);
     }
 
     @FXML
@@ -54,3 +63,4 @@ public class TourInfo {
         }
     }
 }
+

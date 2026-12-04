@@ -5,6 +5,7 @@ import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
@@ -25,6 +26,10 @@ import musicmanager.app.logging.AuditLog;
 
 import javax.persistence.EntityManager;
 import java.io.IOException;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.HashSet;
@@ -35,10 +40,15 @@ import java.util.Set;
 import java.util.function.UnaryOperator;
 
 public class TourForm {
+    private static final DateTimeFormatter TOUR_DATE_FORMAT =
+            DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT);
+
     @FXML private AnchorPane rootPane;
     @FXML private Label titleLabel;
     @FXML private TextField statusField;
     @FXML private TextField revenueField;
+    @FXML private TextField tourBeginField;
+    @FXML private TextField tourEndField;
     @FXML private ComboBox<MusicBand> bandBox;
     @FXML private VBox citiesContainer;
 
@@ -50,9 +60,13 @@ public class TourForm {
         String inputStyle = "-fx-background-color: #0f111a; -fx-text-fill: white; -fx-prompt-text-fill: #8a99ad; -fx-border-color: #232a42; -fx-border-radius: 5; -fx-background-radius: 5;";
         statusField.setStyle(inputStyle);
         revenueField.setStyle(inputStyle);
+        tourBeginField.setStyle(inputStyle);
+        tourEndField.setStyle(inputStyle);
         bandBox.setStyle(inputStyle);
         statusField.setTextFormatter(new TextFormatter<>(maxLength(45, null)));
         revenueField.setTextFormatter(new TextFormatter<>(maxLength(10, "\\d*")));
+        tourBeginField.setTextFormatter(new TextFormatter<>(maxLength(10, null)));
+        tourEndField.setTextFormatter(new TextFormatter<>(maxLength(10, null)));
         bandBox.setItems(FXCollections.observableArrayList());
         bandBox.setConverter(new javafx.util.StringConverter<>() {
             @Override public String toString(MusicBand band) { return band == null ? "" : band.getName(); }
@@ -68,6 +82,8 @@ public class TourForm {
         if (tour == null) return;
         statusField.setText(tour.getStatus());
         revenueField.setText(Integer.toString(tour.getRevenue()));
+        tourBeginField.setText(tour.getTourBegin() == null ? "" : TOUR_DATE_FORMAT.format(tour.getTourBegin()));
+        tourEndField.setText(tour.getTourEnd() == null ? "" : TOUR_DATE_FORMAT.format(tour.getTourEnd()));
         bandBox.getItems().stream().filter(item -> item.getId() == tour.getMusicBand().getId())
                 .findFirst().ifPresent(bandBox.getSelectionModel()::select);
         cityRows.clear();
@@ -97,6 +113,8 @@ public class TourForm {
         row.field.setText(name);
         HBox.setHgrow(row.field, Priority.ALWAYS);
         row.remove.setOnAction(event -> {
+            String cityName = row.field.getText().trim();
+            if (!confirmCityRemoval(cityName)) return;
             cityRows.remove(row);
             citiesContainer.getChildren().remove(row.box);
         });
@@ -144,12 +162,33 @@ public class TourForm {
             return;
         }
 
+        LocalDate tourBegin;
+        LocalDate tourEnd;
+        try {
+            tourBegin = LocalDate.parse(tourBeginField.getText().trim(), TOUR_DATE_FORMAT);
+            tourEnd = LocalDate.parse(tourEndField.getText().trim(), TOUR_DATE_FORMAT);
+        } catch (DateTimeParseException | NullPointerException e) {
+            AuditLog.failure("Некорректные даты тура", java.util.Map.of(
+                    "begin", tourBeginField.getText(), "end", tourEndField.getText()), e);
+            showError("Проверьте даты тура", "Заполните обе даты в формате ДД/ММ/ГГГГ и укажите существующие календарные даты.");
+            return;
+        }
+        if (tourBegin.getYear() < 1900 || tourBegin.getYear() > 2026
+                || tourEnd.getYear() < 1900 || tourEnd.getYear() > 2026) {
+            showError("Проверьте даты тура", "Год начала и окончания тура должен быть от 1900 до 2026.");
+            return;
+        }
+        if (tourEnd.isBefore(tourBegin)) {
+            showError("Проверьте даты тура", "Дата окончания не может быть раньше даты начала.");
+            return;
+        }
+
         Map<String, String> uniqueCityNames = new LinkedHashMap<>();
         for (CityRow row : cityRows) {
-            String name = row.field.getText().trim();
-            if (name.isEmpty()) continue;
-            if (name.length() > 45) { showError("Проверьте заполнение формы", "Название города не должно превышать 45 символов."); return; }
-            uniqueCityNames.putIfAbsent(name.toLowerCase(Locale.ROOT), name);
+            String cityName = row.field.getText().trim();
+            if (cityName.isEmpty()) continue;
+            if (cityName.length() > 45) { showError("Проверьте заполнение формы", "Название города не должно превышать 45 символов."); return; }
+            uniqueCityNames.putIfAbsent(cityName.toLowerCase(Locale.ROOT), cityName);
         }
 
         EntityManager manager = null;
@@ -172,6 +211,8 @@ public class TourForm {
 
             tour.setStatus(status);
             tour.setRevenue(revenue);
+            tour.setTourBegin(tourBegin);
+            tour.setTourEnd(tourEnd);
             tour.setMusicBand(band);
             if (originalTour == null) {
                 tour.setCities(cities);
@@ -237,6 +278,16 @@ public class TourForm {
             String value = change.getControlNewText();
             return value.length() <= max && (pattern == null || value.matches(pattern)) ? change : null;
         };
+    }
+
+    private boolean confirmCityRemoval(String cityName) {
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        if (rootPane.getScene() != null) alert.initOwner(rootPane.getScene().getWindow());
+        alert.setTitle("Подтверждение удаления");
+        String cityLabel = cityName.isEmpty() ? "пустую строку" : "«" + cityName + "»";
+        alert.setHeaderText("Убрать " + cityLabel + " из списка городов?");
+        alert.setContentText("Город останется в справочнике. Изменение сохранится после нажатия «Сохранить».");
+        return alert.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK;
     }
 
     private void showError(String header, String content) {

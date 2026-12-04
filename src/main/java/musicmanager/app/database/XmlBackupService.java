@@ -112,6 +112,7 @@ public final class XmlBackupService {
     public static ImportCounts importFromXml(EntityManager manager, File file) throws Exception {
         Snapshot snapshot = parse(file);
         validate(snapshot);
+        validateDatabaseBandConstraints(manager, snapshot);
 
         Map<Integer, Integer> cityIdMap = new HashMap<>();
         for (CityData cityData : snapshot.cities()) {
@@ -275,21 +276,52 @@ public final class XmlBackupService {
         Set<Integer> tourIds = new HashSet<>();
         Set<Integer> cityIds = new HashSet<>();
         Set<String> cityNames = new HashSet<>();
+        Set<String> bandNames = new HashSet<>();
+        Set<Integer> chartPositions = new HashSet<>();
 
         for (BandData band : snapshot.bands()) {
             unique(bandIds, band.id(), "musicBand");
             length(band.name(), 45, "Название группы");
+            if (!bandNames.add(band.name().toLowerCase(java.util.Locale.ROOT))) {
+                throw new IllegalArgumentException("В XML повторяется название группы: " + band.name());
+            }
+            if (!chartPositions.add(band.topPosition())) {
+                throw new IllegalArgumentException("В XML повторяется место в чарте: " + band.topPosition());
+            }
+            if (band.topPosition() < 1) {
+                throw new IllegalArgumentException("Место в чарте должно быть больше нуля.");
+            }
+            if (band.year() < 1900 || band.year() > 2026) {
+                throw new IllegalArgumentException("Год основания группы должен быть от 1900 до 2026.");
+            }
+            if (band.musicians().isEmpty()) {
+                throw new IllegalArgumentException("У каждой группы должен быть хотя бы один музыкант.");
+            }
             for (MusicianData musician : band.musicians()) {
                 unique(musicianIds, musician.id(), "musician");
                 length(musician.name(), 45, "Имя музыканта");
                 length(musician.surname(), 100, "Фамилия музыканта");
-                if (musician.age() > 120) throw new IllegalArgumentException("Возраст музыканта должен быть от 0 до 120 лет.");
-                if (musician.role() != null) length(musician.role(), 45, "Роль музыканта");
+                if (!musician.name().matches("\\p{L}+(?:['’]\\p{L}+)*")
+                        || !musician.surname().matches("\\p{L}+(?:['’]\\p{L}+)*")) {
+                    throw new IllegalArgumentException("Имя и фамилия должны содержать буквы; апостроф допускается только между буквами.");
+                }
+                if (musician.age() < 12 || musician.age() > 120) {
+                    throw new IllegalArgumentException("Возраст музыканта должен быть от 12 до 120 лет.");
+                }
+                if (musician.role() != null) {
+                    length(musician.role(), 45, "Роль музыканта");
+                    if (!musician.role().matches(".*\\p{L}.*")) {
+                        throw new IllegalArgumentException("Роль музыканта должна содержать хотя бы одну букву.");
+                    }
+                }
             }
             for (TrackData track : band.tracks()) {
                 unique(trackIds, track.id(), "track");
                 length(track.name(), 45, "Название трека");
                 length(track.duration(), 10, "Длительность трека");
+                if (!track.duration().matches("\\d{1,7}:[0-5]\\d")) {
+                    throw new IllegalArgumentException("Длительность трека должна быть в формате минуты:секунды, например 3:45.");
+                }
                 length(track.genre(), 45, "Жанр трека");
             }
             for (TourData tour : band.tours()) {
@@ -312,6 +344,28 @@ public final class XmlBackupService {
                 for (int cityId : tour.cityIds()) {
                     if (!cityIds.contains(cityId)) throw new IllegalArgumentException("В туре " + tour.id() + " указан отсутствующий city_id=" + cityId + ".");
                 }
+            }
+        }
+    }
+
+    private static void validateDatabaseBandConstraints(EntityManager manager, Snapshot snapshot) {
+        Map<Integer, BandIdentity> finalBands = new HashMap<>();
+        List<MusicBand> storedBands = manager.createQuery("SELECT b FROM MusicBand b", MusicBand.class).getResultList();
+        for (MusicBand band : storedBands) {
+            finalBands.put(band.getId(), new BandIdentity(band.getName(), band.getTopPosition()));
+        }
+        for (BandData incoming : snapshot.bands()) {
+            finalBands.put(incoming.id(), new BandIdentity(incoming.name(), incoming.topPosition()));
+        }
+
+        Set<String> names = new HashSet<>();
+        Set<Integer> positions = new HashSet<>();
+        for (BandIdentity band : finalBands.values()) {
+            if (!names.add(band.name().toLowerCase(java.util.Locale.ROOT))) {
+                throw new IllegalArgumentException("В базе уже есть группа с названием «" + band.name() + "».");
+            }
+            if (!positions.add(band.topPosition())) {
+                throw new IllegalArgumentException("Место в чарте " + band.topPosition() + " уже занято в базе.");
             }
         }
     }
@@ -417,6 +471,7 @@ public final class XmlBackupService {
 
     public record ExportCounts(int bands, int musicians, int tracks, int tours, int cities) { }
     public record ImportCounts(int bands, int musicians, int tracks, int tours, int cities) { }
+    private record BandIdentity(String name, int topPosition) { }
     private record Snapshot(List<BandData> bands, List<CityData> cities) { }
     private record BandData(int id, String name, int year, int topPosition, List<MusicianData> musicians, List<TrackData> tracks, List<TourData> tours) { }
     private record MusicianData(int id, String name, String surname, int age, String role) { }

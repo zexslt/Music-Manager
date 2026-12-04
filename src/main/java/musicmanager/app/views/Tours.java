@@ -6,6 +6,7 @@ import javafx.fxml.Initializable;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.AnchorPane;
@@ -19,6 +20,7 @@ import javax.persistence.EntityManager;
 import java.io.IOException;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
@@ -26,6 +28,7 @@ import java.util.ResourceBundle;
 public class Tours implements Initializable {
     @FXML private VBox cardsContainer;
     @FXML private TextField searchField;
+    @FXML private ComboBox<String> sortCombo;
     @FXML private Label emptyLabel;
 
     private final List<Tour> tours = new ArrayList<>();
@@ -96,6 +99,9 @@ public class Tours implements Initializable {
     @Override
     public void initialize(URL location, ResourceBundle resources) {
         searchField.textProperty().addListener((obs, oldVal, newVal) -> renderTours());
+        sortCombo.getItems().setAll("По алфавиту", "По сборам: убывание", "По сборам: возрастание");
+        sortCombo.setValue("По алфавиту");
+        sortCombo.valueProperty().addListener((obs, oldVal, newVal) -> renderTours());
         loadTours();
     }
 
@@ -123,13 +129,33 @@ public class Tours implements Initializable {
         cardsContainer.getChildren().clear();
         String query = searchField == null || searchField.getText() == null
                 ? "" : searchField.getText().trim().toLowerCase(Locale.ROOT);
+        String sortMode = sortCombo == null ? null : sortCombo.getValue();
+        Comparator<Tour> comparator;
+        if ("По сборам: убывание".equals(sortMode)) {
+            comparator = Comparator.comparingInt(Tour::getRevenue).reversed()
+                    .thenComparing(tour -> tour.getMusicBand().getName(), String.CASE_INSENSITIVE_ORDER)
+                    .thenComparingInt(Tour::getId);
+        } else if ("По сборам: возрастание".equals(sortMode)) {
+            comparator = Comparator.comparingInt(Tour::getRevenue)
+                    .thenComparing(tour -> tour.getMusicBand().getName(), String.CASE_INSENSITIVE_ORDER)
+                    .thenComparingInt(Tour::getId);
+        } else {
+            comparator = Comparator.comparing((Tour tour) -> tour.getMusicBand().getName(), String.CASE_INSENSITIVE_ORDER)
+                    .thenComparing(Tour::getStatus, String.CASE_INSENSITIVE_ORDER)
+                    .thenComparingInt(Tour::getId);
+        }
+        List<Tour> visibleTours = tours.stream()
+                .filter(tour -> {
+                    String bandName = tour.getMusicBand().getName();
+                    String status = tour.getStatus() == null ? "" : tour.getStatus();
+                    return query.isEmpty() || bandName.toLowerCase(Locale.ROOT).contains(query)
+                            || status.toLowerCase(Locale.ROOT).contains(query);
+                })
+                .sorted(comparator)
+                .toList();
         int count = 0;
         try {
-            for (Tour tour : tours) {
-                String bandName = tour.getMusicBand().getName();
-                String status = tour.getStatus() == null ? "" : tour.getStatus();
-                if (!query.isEmpty() && !bandName.toLowerCase(Locale.ROOT).contains(query)
-                        && !status.toLowerCase(Locale.ROOT).contains(query)) continue;
+            for (Tour tour : visibleTours) {
                 FXMLLoader loader = new FXMLLoader(getClass().getResource("tour_card.fxml"));
                 Node card = loader.load();
                 TourCard controller = loader.getController();
@@ -151,10 +177,16 @@ public class Tours implements Initializable {
 
     private void showDatabaseError(String header, Exception exception) {
         AuditLog.failure("Ошибка интерфейса: " + header, java.util.Map.of("header", header), exception);
+        Throwable rootCause = exception;
+        while (rootCause.getCause() != null && rootCause.getCause() != rootCause) rootCause = rootCause.getCause();
         Alert alert = new Alert(Alert.AlertType.ERROR);
         alert.setTitle("Ошибка базы данных");
         alert.setHeaderText(header);
-        alert.setContentText(exception.getMessage() == null ? exception.toString() : exception.getMessage());
+        String message = rootCause.getMessage();
+        alert.setContentText(message == null || message.isBlank()
+                ? (exception.getMessage() == null ? exception.toString() : exception.getMessage())
+                : message);
         alert.showAndWait();
     }
 }
+

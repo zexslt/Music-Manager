@@ -3,6 +3,7 @@ package musicmanager.app.views;
 import javafx.fxml.FXML;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextFormatter;
@@ -87,6 +88,10 @@ public class BandForm {
         HBox.setHgrow(row.surname, Priority.ALWAYS);
         HBox.setHgrow(row.role, Priority.ALWAYS);
         row.remove.setOnAction(event -> {
+            String musicianName = row.name.getText().trim();
+            String displayName = musicianName.isEmpty() ? "этого музыканта" : "музыканта «" + musicianName + "»";
+            if (!confirmRowRemoval("Удалить музыканта?", "Убрать " + displayName
+                    + " из группы? Изменение сохранится после нажатия «Сохранить».")) return;
             musicianRows.remove(row);
             musiciansContainer.getChildren().remove(row.box);
             updateMusicianRemoveButtons();
@@ -110,6 +115,10 @@ public class BandForm {
         HBox.setHgrow(row.name, Priority.ALWAYS);
         HBox.setHgrow(row.genre, Priority.ALWAYS);
         row.remove.setOnAction(event -> {
+            String trackName = row.name.getText().trim();
+            String displayName = trackName.isEmpty() ? "этот трек" : "трек «" + trackName + "»";
+            if (!confirmRowRemoval("Удалить трек?", "Убрать " + displayName
+                    + " из группы? Изменение сохранится после нажатия «Сохранить».")) return;
             trackRows.remove(row);
             tracksContainer.getChildren().remove(row.box);
         });
@@ -139,6 +148,8 @@ public class BandForm {
         try {
             manager = JpaSession.createEntityManager();
             manager.getTransaction().begin();
+            validateTopPositionUnique(manager, values.topPosition);
+            validateBandNameUnique(manager, values.name);
             MusicBand band = originalBand == null ? new MusicBand() : manager.find(MusicBand.class, originalBand.getId());
             if (band == null) throw new IllegalStateException("Группа уже удалена из базы данных.");
             band.setName(values.name);
@@ -160,6 +171,10 @@ public class BandForm {
             manager.getTransaction().commit();
             savedBand = band;
             saved = true;
+        } catch (IllegalArgumentException e) {
+            AuditLog.failure("Некорректные данные музыкальной группы", java.util.Map.of("name", nameField.getText()), e);
+            rollback(manager);
+            showError("Проверьте заполнение формы", e.getMessage());
         } catch (Exception e) {
             AuditLog.failure("Ошибка сохранения музыкальной группы", java.util.Map.of("name", nameField.getText()), e);
             rollback(manager);
@@ -233,7 +248,7 @@ public class BandForm {
         String name = nameField.getText().trim();
         if (name.isEmpty()) throw new IllegalArgumentException("Укажите название группы.");
         int year = parseNonNegativeInt(yearField.getText(), "Укажите год основания целым числом.");
-        if (year == 0) throw new IllegalArgumentException("Год основания должен быть больше нуля.");
+        if (year < 1900 || year > 2026) throw new IllegalArgumentException("Год основания должен быть от 1900 до 2026.");
         int topPosition = parseNonNegativeInt(topPositionField.getText(), "Укажите место в чарте целым числом.");
         if (topPosition == 0) throw new IllegalArgumentException("Место в чарте должно быть больше нуля.");
 
@@ -247,8 +262,15 @@ public class BandForm {
             if (musicianName.isEmpty() || surname.isEmpty() || ageText.isEmpty()) {
                 throw new IllegalArgumentException("Для каждого музыканта заполните имя, фамилию и возраст.");
             }
+            if (!musicianName.matches("\\p{L}+(?:['’]\\p{L}+)*")
+                    || !surname.matches("\\p{L}+(?:['’]\\p{L}+)*")) {
+                throw new IllegalArgumentException("Имя и фамилия должны содержать буквы; апостроф допускается только между буквами.");
+            }
+            if (!role.isEmpty() && !role.matches(".*\\p{L}.*")) {
+                throw new IllegalArgumentException("Роль музыканта должна содержать хотя бы одну букву.");
+            }
             int age = parseNonNegativeInt(ageText, "Возраст музыканта должен быть целым числом от 0 до 120.");
-            if (age > 120) throw new IllegalArgumentException("Возраст музыканта должен быть от 0 до 120 лет.");
+            if (age < 12 || age > 120) throw new IllegalArgumentException("Возраст музыканта должен быть от 12 до 120 лет.");
             musicians.add(new MusicianValues(row.id, musicianName, surname, age, role.isEmpty() ? null : role));
         }
 
@@ -261,9 +283,48 @@ public class BandForm {
             if (trackName.isEmpty() || duration.isEmpty() || genre.isEmpty()) {
                 throw new IllegalArgumentException("Заполните название, длительность и жанр каждого трека или удалите пустую строку.");
             }
+            if (!duration.matches("\\d{1,7}:[0-5]\\d")) {
+                throw new IllegalArgumentException("Длительность трека должна быть в формате минуты:секунды, например 3:45.");
+            }
             tracks.add(new TrackValues(row.id, trackName, duration, genre));
         }
         return new BandValues(name, year, topPosition, musicians, tracks);
+    }
+
+    private void validateTopPositionUnique(EntityManager manager, int topPosition) {
+        Long duplicates;
+        if (originalBand == null) {
+            duplicates = manager.createQuery(
+                    "SELECT COUNT(b) FROM MusicBand b WHERE b.topPosition = :position", Long.class)
+                    .setParameter("position", topPosition)
+                    .getSingleResult();
+        } else {
+            duplicates = manager.createQuery(
+                    "SELECT COUNT(b) FROM MusicBand b WHERE b.topPosition = :position AND b.id <> :bandId", Long.class)
+                    .setParameter("position", topPosition)
+                    .setParameter("bandId", originalBand.getId())
+                    .getSingleResult();
+        }
+        if (duplicates > 0) {
+            throw new IllegalArgumentException("Место в чарте " + topPosition + " уже занято другой группой.");
+        }
+    }
+
+    private void validateBandNameUnique(EntityManager manager, String name) {
+        Long duplicates;
+        if (originalBand == null) {
+            duplicates = manager.createQuery(
+                    "SELECT COUNT(b) FROM MusicBand b WHERE LOWER(b.name) = :name", Long.class)
+                    .setParameter("name", name.toLowerCase(java.util.Locale.ROOT))
+                    .getSingleResult();
+        } else {
+            duplicates = manager.createQuery(
+                    "SELECT COUNT(b) FROM MusicBand b WHERE LOWER(b.name) = :name AND b.id <> :bandId", Long.class)
+                    .setParameter("name", name.toLowerCase(java.util.Locale.ROOT))
+                    .setParameter("bandId", originalBand.getId())
+                    .getSingleResult();
+        }
+        if (duplicates > 0) throw new IllegalArgumentException("Группа с названием «" + name + "» уже существует.");
     }
 
     private int parseNonNegativeInt(String text, String errorMessage) {
@@ -335,6 +396,15 @@ public class BandForm {
         alert.setHeaderText(header);
         alert.setContentText(message);
         alert.showAndWait();
+    }
+
+    private boolean confirmRowRemoval(String header, String message) {
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        if (rootPane.getScene() != null) alert.initOwner(rootPane.getScene().getWindow());
+        alert.setTitle("Подтверждение удаления");
+        alert.setHeaderText(header);
+        alert.setContentText(message);
+        return alert.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK;
     }
 
     private static TextField textField(String prompt, int maxLength, String pattern) {

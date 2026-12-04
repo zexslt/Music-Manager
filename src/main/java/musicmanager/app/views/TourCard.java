@@ -14,6 +14,7 @@ import musicmanager.app.models.Tour;
 import java.io.IOException;
 import java.net.URL;
 import java.text.NumberFormat;
+import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.ResourceBundle;
 import java.util.function.Consumer;
@@ -25,6 +26,9 @@ public class TourCard implements Initializable {
     @FXML private Label statusLabel;
     @FXML private Label cityCountLabel;
     @FXML private Label revenueLabel;
+    @FXML private Label datesLabel;
+
+    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private Tour tour;
     private Consumer<Tour> editAction;
@@ -50,6 +54,11 @@ public class TourCard implements Initializable {
                 };
         cityCountLabel.setText(cityCount + " " + cityWord);
         revenueLabel.setText(NumberFormat.getIntegerInstance(Locale.forLanguageTag("ru-RU")).format(tour.getRevenue()) + " ₽");
+        datesLabel.setText(formatDate(tour.getTourBegin()) + " — " + formatDate(tour.getTourEnd()));
+    }
+
+    private String formatDate(java.time.LocalDate date) {
+        return date == null ? "не указана" : DATE_FORMAT.format(date);
     }
 
     public void setActions(Consumer<Tour> editAction, Consumer<Tour> deleteAction) {
@@ -97,3 +106,4 @@ public class TourCard implements Initializable {
         alert.showAndWait();
     }
 }
+

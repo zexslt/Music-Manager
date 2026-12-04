@@ -1,6 +1,7 @@
 package musicmanager.app.models;
 
 import javax.persistence.*;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -12,6 +13,8 @@ public class Tour {
     private List<City> cities = new ArrayList<>();
     private String status;
     private int revenue;
+    private LocalDate tourBegin;
+    private LocalDate tourEnd;
     private MusicBand musicBand;
 
     public Tour() { }
@@ -42,6 +45,14 @@ public class Tour {
     @Column(name = "tour_revenue", nullable = false)
     public int getRevenue() { return revenue; }
     public void setRevenue(int revenue) { this.revenue = revenue; }
+
+    @Column(name = "tour_begin", nullable = false)
+    public LocalDate getTourBegin() { return tourBegin; }
+    public void setTourBegin(LocalDate tourBegin) { this.tourBegin = tourBegin; }
+
+    @Column(name = "tour_end", nullable = false)
+    public LocalDate getTourEnd() { return tourEnd; }
+    public void setTourEnd(LocalDate tourEnd) { this.tourEnd = tourEnd; }
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "musicband_id", nullable = false)

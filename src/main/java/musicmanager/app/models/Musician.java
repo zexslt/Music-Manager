@@ -54,8 +54,28 @@ public class Musician {
     public void validate() throws InvalidMusicDataException {
         if (name == null || name.trim().isEmpty()) throw new InvalidMusicDataException("Не указано имя музыканта.");
         if (surname == null || surname.trim().isEmpty()) throw new InvalidMusicDataException("Не указана фамилия музыканта.");
+        if (!name.matches("\\p{L}+(?:['’]\\p{L}+)*")
+                || !surname.matches("\\p{L}+(?:['’]\\p{L}+)*")) {
+            throw new InvalidMusicDataException("Имя и фамилия должны содержать буквы; апостроф допускается только между буквами.");
+        }
+        if (name.length() > 45 || surname.length() > 100 || (role != null && role.length() > 45)) {
+            throw new InvalidMusicDataException("Превышена допустимая длина поля музыканта.");
+        }
         if (role != null && role.trim().isEmpty()) role = null;
-        if (age < 0 || age > 120) throw new InvalidMusicDataException("Возраст музыканта должен быть в диапазоне от 0 до 120 лет.");
+        if (role != null && !role.matches(".*\\p{L}.*")) {
+            throw new InvalidMusicDataException("Роль музыканта должна содержать хотя бы одну букву.");
+        }
+        if (age < 12 || age > 120) throw new InvalidMusicDataException("Возраст музыканта должен быть в диапазоне от 12 до 120 лет.");
+    }
+
+    @PrePersist
+    @PreUpdate
+    private void validateBeforeSave() {
+        try {
+            validate();
+        } catch (InvalidMusicDataException e) {
+            throw new IllegalArgumentException(e.getMessage(), e);
+        }
     }
 
     @Override

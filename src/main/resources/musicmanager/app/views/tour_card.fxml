@@ -66,6 +66,13 @@
             </children>
         </HBox>
 
+        <HBox alignment="CENTER_LEFT" spacing="6.0">
+            <children>
+                <Label text="Даты тура:" textFill="#8a99ad" />
+                <Label fx:id="datesLabel" text="01/01/2026 — 31/01/2026" textFill="#d1d5db" />
+            </children>
+        </HBox>
+
         <HBox alignment="CENTER_RIGHT" spacing="10.0">
             <children>
                 <Button mnemonicParsing="false" onAction="#handleEditTour" style="-fx-background-color: #2a324b; -fx-text-fill: white; -fx-background-radius: 6px; -fx-padding: 6px 12px; -fx-cursor: hand;" text="✏ Редактировать" />

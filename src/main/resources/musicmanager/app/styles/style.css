@@ -122,3 +122,36 @@
 .tree-view .tree-cell:filled:selected:focused:hover {
     -fx-background-color: #8d3cdb;
 }
+
+/* Сортировка в списках групп и туров */
+.combo-box {
+    -fx-background-color: #161b2e;
+    -fx-border-color: #232a42;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+}
+
+.combo-box:focused {
+    -fx-border-color: #7928ca;
+}
+
+.combo-box .list-cell {
+    -fx-text-fill: white;
+    -fx-background-color: #161b2e;
+}
+
+.combo-box-popup .list-view {
+    -fx-background-color: #161b2e;
+    -fx-border-color: #7928ca;
+}
+
+.combo-box-popup .list-view .list-cell {
+    -fx-text-fill: white;
+    -fx-background-color: #161b2e;
+}
+
+.combo-box-popup .list-view .list-cell:filled:selected,
+.combo-box-popup .list-view .list-cell:filled:hover {
+    -fx-background-color: #7928ca;
+    -fx-text-fill: white;
+}

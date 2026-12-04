@@ -10,7 +10,7 @@
             <children>
                 <HBox alignment="CENTER_LEFT" spacing="15.0">
                     <children>
-                        <VBox alignment="CENTER" prefHeight="45.0" prefWidth="45.0" style="-fx-background-color: #7928ca; -fx-background-radius: 8;">
+                        <VBox alignment="CENTER" minHeight="45.0" minWidth="45.0" prefHeight="45.0" prefWidth="45.0" maxHeight="45.0" maxWidth="45.0" style="-fx-background-color: #7928ca; -fx-background-radius: 8;">
                             <children>
                                 <Label fx:id="initialsLabel" text="LP" textFill="WHITE">
                                     <font>

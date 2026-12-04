@@ -37,6 +37,16 @@
                                             <TextField fx:id="revenueField" promptText="Сумма в целых числах" />
                                         </VBox>
                                     </HBox>
+                                    <HBox spacing="12">
+                                        <VBox spacing="6" HBox.hgrow="ALWAYS">
+                                            <Label text="Дата начала * (ДД/ММ/ГГГГ)" style="-fx-text-fill: #8a99ad;" />
+                                            <TextField fx:id="tourBeginField" promptText="ДД/ММ/ГГГГ" />
+                                        </VBox>
+                                        <VBox spacing="6" HBox.hgrow="ALWAYS">
+                                            <Label text="Дата окончания * (ДД/ММ/ГГГГ)" style="-fx-text-fill: #8a99ad;" />
+                                            <TextField fx:id="tourEndField" promptText="ДД/ММ/ГГГГ" />
+                                        </VBox>
+                                    </HBox>
                                     <Label text="Группа *" style="-fx-text-fill: #8a99ad;" />
                                     <ComboBox fx:id="bandBox" maxWidth="Infinity" promptText="Выберите группу" />
                                 </VBox>

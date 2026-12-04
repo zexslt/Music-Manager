@@ -6,6 +6,7 @@ import javafx.fxml.Initializable;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.AnchorPane;
@@ -19,6 +20,7 @@ import javax.persistence.EntityManager;
 import java.io.IOException;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
@@ -26,6 +28,7 @@ import java.util.ResourceBundle;
 public class Bands implements Initializable {
     @FXML private GridPane cardsContainer;
     @FXML private TextField searchField;
+    @FXML private ComboBox<String> sortCombo;
     @FXML private Label emptyLabel;
 
     private final List<MusicBand> bands = new ArrayList<>();
@@ -104,6 +107,9 @@ public class Bands implements Initializable {
         cardsContainer.setMinWidth(0);
         cardsContainer.widthProperty().addListener((obs, oldVal, newVal) -> layoutCards(newVal.doubleValue()));
         searchField.textProperty().addListener((obs, oldVal, newVal) -> renderCards());
+        sortCombo.getItems().setAll("По алфавиту", "По месту в чарте");
+        sortCombo.setValue("По алфавиту");
+        sortCombo.valueProperty().addListener((obs, oldVal, newVal) -> renderCards());
         loadBands();
     }
 
@@ -135,10 +141,16 @@ public class Bands implements Initializable {
         String query = searchField == null || searchField.getText() == null
                 ? "" : searchField.getText().trim().toLowerCase(Locale.ROOT);
 
+        Comparator<MusicBand> comparator = "По месту в чарте".equals(sortCombo == null ? null : sortCombo.getValue())
+                ? Comparator.comparingInt(MusicBand::getTopPosition).thenComparing(MusicBand::getName, String.CASE_INSENSITIVE_ORDER)
+                : Comparator.comparing(MusicBand::getName, String.CASE_INSENSITIVE_ORDER);
+        List<MusicBand> visibleBands = bands.stream()
+                .filter(band -> query.isEmpty() || band.getName().toLowerCase(Locale.ROOT).contains(query))
+                .sorted(comparator)
+                .toList();
         int index = 0;
         try {
-            for (MusicBand band : bands) {
-                if (!query.isEmpty() && !band.getName().toLowerCase(Locale.ROOT).contains(query)) continue;
+            for (MusicBand band : visibleBands) {
                 FXMLLoader loader = new FXMLLoader(getClass().getResource("band_card.fxml"));
                 Node card = loader.load();
                 BandCard controller = loader.getController();
@@ -185,3 +197,4 @@ public class Bands implements Initializable {
         alert.showAndWait();
     }
 }
+
